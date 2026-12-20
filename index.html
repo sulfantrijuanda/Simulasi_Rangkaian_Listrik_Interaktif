@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Rangkaian Listrik Interaktif - Sulfantri Juanda</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Kustomisasi Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 9999px;
+            background: #cbd5e1;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #1e3a8a;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.35);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .slider-vs::-webkit-slider-thumb { background: #dc2626; }
+        .slider-r1::-webkit-slider-thumb { background: #1e3a8a; }
+        .slider-r2::-webkit-slider-thumb { background: #0f766e; }
+        .slider-l::-webkit-slider-thumb { background: #ea580c; }
+        .slider-c::-webkit-slider-thumb { background: #16a34a; }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Animasi garis putus-putus untuk aliran arus */
+        .current-dot {
+            transition: opacity 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen font-sans antialiased">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+        <!-- 1. HEADER -->
+        <header class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-lg border border-blue-900/50">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="space-y-1.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/30">
+                            Nama: Sulfantri Juanda &nbsp;|&nbsp; NIM: 03320240011
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            Solver: RK4 (Real-time)
+                        </span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight">
+                        Simulasi Rangkaian Listrik Interaktif
+                    </h1>
+                    <p class="text-xs sm:text-sm text-blue-100/80">
+                        Analisis Rangkaian DC (Hukum Ohm &amp; Kirchhoff) serta Respon Transien RLC
+                    </p>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <button id="btnSwitch" type="button"
+                        class="px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition flex items-center gap-2 border-2 bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400">
+                        <span id="switchDot" class="w-2.5 h-2.5 rounded-full bg-white shadow"></span>
+                        <span id="switchText">Saklar S: TERTUTUP (ON)</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- GRID UTAMA -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- 2. PANEL KONTROL (SIDEBAR KIRI - 4 KOLOM) -->
+            <aside class="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-bold text-slate-900">Panel Kontrol</h2>
+                    <button id="btnReset" type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+                        Reset Default
+                    </button>
+                </div>
+
+                <!-- Pilihan Topologi Rangkaian -->
+                <div class="space-y-1.5">
+                    <label for="topologySelect" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Topologi Rangkaian
+                    </label>
+                    <select id="topologySelect"
+                        class="w-full rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-sm font-medium px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-700">
+                        <option value="rlc">Rangkaian Seri R-L-C (Respon Step DC)</option>
+                        <option value="divider">Rangkaian Pembagi Tegangan (R1 &amp; R2 Seri)</option>
+                        <option value="parallel">Rangkaian Paralel (R1 || R2)</option>
+                        <option value="rc">Rangkaian RC Pengisian &amp; Pengosongan Kapasitor</option>
+                    </select>
+                </div>
+
+                <!-- Slider Parameter -->
+                <div class="space-y-4 pt-1 border-t border-slate-100">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2">Parameter Komponen</p>
+
+                    <!-- Tegangan Sumber Vs -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between text-sm">
+                            <label for="sliderVs" class="font-semibold text-red-700">Tegangan Sumber V<sub>s</sub></label>
+                            <span id="valVs" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-800">12 V</span>
+                        </div>
+                        <input id="sliderVs" type="range" min="1" max="24" step="0.5" value="12" class="slider-vs">
+                    </div>
+
+                    <!-- Resistor R / R1 -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between text-sm">
+                            <label id="labelR1" for="sliderR1" class="font-semibold text-blue-900">Resistor R</label>
+                            <span id="valR1" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-900">100 Ω</span>
+                        </div>
+                        <input id="sliderR1" type="range" min="10" max="1000" step="10" value="100" class="slider-r1">
+                    </div>
+
+                    <!-- Resistor R2 -->
+                    <div id="wrapR2" class="space-y-1.5 hidden">
+                        <div class="flex items-center justify-between text-sm">
+                            <label for="sliderR2" class="font-semibold text-teal-800">Resistor R<sub>2</sub></label>
+                            <span id="valR2" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-900">200 Ω</span>
+                        </div>
+                        <input id="sliderR2" type="range" min="10" max="1000" step="10" value="200" class="slider-r2">
+                    </div>
+
+                    <!-- Induktor L -->
+                    <div id="wrapL" class="space-y-1.5">
+                        <div class="flex items-center justify-between text-sm">
+                            <label for="sliderL" class="font-semibold text-orange-700">Induktor L</label>
+                            <span id="valL" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-800">20 mH</span>
+                        </div>
+                        <input id="sliderL" type="range" min="1" max="100" step="1" value="20" class="slider-l">
+                    </div>
+
+                    <!-- Kapasitor C -->
+                    <div id="wrapC" class="space-y-1.5">
+                        <div class="flex items-center justify-between text-sm">
+                            <label for="sliderC" class="font-semibold text-emerald-700">Kapasitor C</label>
+                            <span id="valC" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">100 µF</span>
+                        </div>
+                        <input id="sliderC" type="range" min="1" max="1000" step="1" value="100" class="slider-c">
+                    </div>
+                </div>
+
+                <!-- 4. PANEL PENGUKURAN DIGITAL (MULTIMETER REAL-TIME) -->
+                <div class="space-y-2.5 pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Multimeter Digital</p>
+                        <span id="statusBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">
+                            Underdamped
+                        </span>
+                    </div>
+                    <div id="multimeterGrid" class="grid grid-cols-2 gap-2.5">
+                        <!-- Diisi otomatis oleh JavaScript -->
+                    </div>
+                </div>
+
+                <!-- Ringkasan Rumus Singkat -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 space-y-1">
+                    <p class="font-bold text-slate-800">Hukum &amp; Persamaan Aktif</p>
+                    <p id="formulaText" class="font-mono text-[11px] leading-relaxed text-slate-700"></p>
+                </div>
+            </aside>
+
+            <!-- KOLOM KANAN (8 KOLOM) -->
+            <main class="lg:col-span-8 space-y-5">
+
+                <!-- 3. VISUALISASI SKEMATIK RANGKAIAN (SVG INTERAKTIF) -->
+                <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm sm:text-base font-bold text-slate-900">
+                                Skematik Rangkaian &amp; Aliran Arus Listrik
+                            </h2>
+                            <p id="schematicSubtitle" class="text-xs text-slate-500">
+                                Rangkaian Seri R-L-C dengan animasi kecepatan aliran muatan proporsional terhadap arus I(t)
+                            </p>
+                        </div>
+                        <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
+                            <span class="w-2 h-2 rounded-full bg-orange-500 inline-block"></span>
+                            Arah Arus Konvensional
+                        </span>
+                    </div>
+                    <div class="w-full rounded-xl bg-slate-50 border border-slate-200 overflow-hidden">
+                        <svg id="circuitSvg" viewBox="0 0 720 300" class="w-full h-auto block"></svg>
+                    </div>
+                </section>
+
+                <!-- 5. GRAFIK OSILOSKOP REAL-TIME (HTML5 CANVAS) -->
+                <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <h2 id="oscTitle" class="text-sm sm:text-base font-bold text-slate-900">
+                                Osiloskop: Respon Transien V<sub>C</sub>(t) &amp; I(t)
+                            </h2>
+                            <p id="oscSubtitle" class="text-xs text-slate-500">
+                                Simulasi numerik metode Runge-Kutta Orde 4 (RK4)
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="themeSelect" class="text-xs font-semibold text-slate-600">Tema:</label>
+                            <select id="themeSelect"
+                                class="rounded-lg bg-slate-50 border border-slate-300 text-slate-800 text-xs font-medium px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-700">
+                                <option value="dark">Dark Mode</option>
+                                <option value="light">Classic Light</option>
+                                <option value="scope">Osiloskop Hijau Neon</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="legendBar" class="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span id="leg1Color" class="w-4 h-0.5 bg-blue-500 inline-block"></span>
+                            <span id="leg1Text">Tegangan V<sub>C</sub>(t) [V]</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span id="leg2Color" class="w-4 h-0.5 bg-orange-500 inline-block"></span>
+                            <span id="leg2Text">Arus I(t) [mA]</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span id="leg3Color" class="w-4 h-0.5 border-t-2 border-dashed border-red-500 inline-block"></span>
+                            <span id="leg3Text">Sumber V<sub>s</sub></span>
+                        </span>
+                    </div>
+
+                    <div class="relative w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-slate-300">
+                        <canvas id="oscCanvas"></canvas>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            // =========================================================
+            // KONFIGURASI DEFAULT & TEMA OSILOSKOP
+            // =========================================================
+            const DEFAULTS = {
+                topology: 'rlc',
+                vs: 12,
+                r1: 100,
+                r2: 200,
+                l_mH: 20,
+                c_uF: 100,
+                switchOn: true,
+                theme: 'dark'
+            };
+
+            const THEMES = {
+                dark: {
+                    bg: '#0b1220',
+                    grid: 'rgba(148, 163, 184, 0.14)',
+                    axis: '#475569',
+                    text: '#cbd5e1',
+                    c1: '#38bdf8', // Biru terang
+                    c2: '#fb923c', // Oranye
+                    c3: '#f87171', // Merah
+                    bar1: '#3b82f6',
+                    bar2: '#14b8a6'
+                },
+                light: {
+                    bg: '#ffffff',
+                    grid: 'rgba(100, 116, 139, 0.18)',
+                    axis: '#334155',
+                    text: '#1e293b',
+                    c1: '#1d4ed8',
+                    c2: '#ea580c',
+                    c3: '#dc2626',
+                    bar1: '#1e3a8a',
+                    bar2: '#0f766e'
+                },
+                scope: {
+                    bg: '#031308',
+                    grid: 'rgba(34, 197, 94, 0.18)',
+                    axis: '#15803d',
+                    text: '#86efac',
+                    c1: '#4ade80',
+                    c2: '#facc15',
+                    c3: '#22d3ee',
+                    bar1: '#22c55e',
+                    bar2: '#eab308'
+                }
+            };
+
+            // State Aplikasi
+            let state = {
+                ...DEFAULTS,
+                animOffset: 0,
+                // State hasil perhitungan DC / akhir
+                metrics: {},
+                // Data grafik transien
+                series: { t: [], v1: [], i_mA: [], tEnd: 0.05 },
+                // Nilai real-time untuk animasi transien RLC/RC
+                currentSampleIdx: 0
+            };
+
+            // Referensi Elemen DOM
+            const el = {
+                topologySelect: document.getElementById('topologySelect'),
+                themeSelect: document.getElementById('themeSelect'),
+                btnSwitch: document.getElementById('btnSwitch'),
+                switchDot: document.getElementById('switchDot'),
+                switchText: document.getElementById('switchText'),
+                btnReset: document.getElementById('btnReset'),
+                sliderVs: document.getElementById('sliderVs'),
+                sliderR1: document.getElementById('sliderR1'),
+                sliderR2: document.getElementById('sliderR2'),
+                sliderL: document.getElementById('sliderL'),
+                sliderC: document.getElementById('sliderC'),
+                labelR1: document.getElementById('labelR1'),
+                valVs: document.getElementById('valVs'),
+                valR1: document.getElementById('valR1'),
+                valR2: document.getElementById('valR2'),
+                valL: document.getElementById('valL'),
+                valC: document.getElementById('valC'),
+                wrapR2: document.getElementById('wrapR2'),
+                wrapL: document.getElementById('wrapL'),
+                wrapC: document.getElementById('wrapC'),
+                statusBadge: document.getElementById('statusBadge'),
+                multimeterGrid: document.getElementById('multimeterGrid'),
+                formulaText: document.getElementById('formulaText'),
+                schematicSubtitle: document.getElementById('schematicSubtitle'),
+                circuitSvg: document.getElementById('circuitSvg'),
+                oscTitle: document.getElementById('oscTitle'),
+                oscSubtitle: document.getElementById('oscSubtitle'),
+                leg1Color: document.getElementById('leg1Color'),
+                leg1Text: document.getElementById('leg1Text'),
+                leg2Color: document.getElementById('leg2Color'),
+                leg2Text: document.getElementById('leg2Text'),
+                leg3Color: document.getElementById('leg3Color'),
+                leg3Text: document.getElementById('leg3Text'),
+                oscCanvas: document.getElementById('oscCanvas')
+            };
+
+            // =========================================================
+            // UTILITAS FORMAT ANGKA
+            // =========================================================
+            function fmtCurrent(amp) {
+                const abs = Math.abs(amp);
+                if (abs >= 1) return `${amp.toFixed(3)} A`;
+                return `${(amp * 1000).toFixed(2)} mA`;
+            }
+
+            function fmtPower(watt) {
+                if (watt >= 1) return `${watt.toFixed(3)} W`;
+                return `${(watt * 1000).toFixed(2)} mW`;
+            }
+
+            function fmtTime(sec) {
+                if (sec >= 1) return `${sec.toFixed(3)} s`;
+                if (sec >= 1e-3) return `${(sec * 1000).toFixed(2)} ms`;
+                return `${(sec * 1e6).toFixed(1)} µs`;
+            }
+
+            // =========================================================
+            // VISIBILITAS SLIDER & UI
+            // =========================================================
+            function updateControlVisibility() {
+                const top = state.topology;
+                if (top === 'rlc') {
+                    el.labelR1.textContent = 'Resistor R';
+                    el.wrapR2.classList.add('hidden');
+                    el.wrapL.classList.remove('hidden');
+                    el.wrapC.classList.remove('hidden');
+                    el.schematicSubtitle.textContent = 'Rangkaian Seri R-L-C — Respon Step DC dengan animasi aliran arus';
+                    el.oscTitle.innerHTML = 'Osiloskop: Respon Transien V<sub>C</sub>(t) &amp; I(t)';
+                    el.oscSubtitle.textContent = 'Simulasi numerik metode Runge-Kutta Orde 4 (RK4)';
+                } else if (top === 'divider') {
+                    el.labelR1.innerHTML = 'Resistor R<sub>1</sub>';
+                    el.wrapR2.classList.remove('hidden');
+                    el.wrapL.classList.add('hidden');
+                    el.wrapC.classList.add('hidden');
+                    el.schematicSubtitle.textContent = 'Rangkaian Pembagi Tegangan (R1 & R2 Seri) — Hukum Ohm & KVL';
+                    el.oscTitle.innerHTML = 'Osiloskop: Perbandingan Tegangan &amp; Arus DC';
+                    el.oscSubtitle.textContent = 'Distribusi tegangan V_R1, V_R2 terhadap sumber V_s';
+                } else if (top === 'parallel') {
+                    el.labelR1.innerHTML = 'Resistor R<sub>1</sub>';
+                    el.wrapR2.classList.remove('hidden');
+                    el.wrapL.classList.add('hidden');
+                    el.wrapC.classList.add('hidden');
+                    el.schematicSubtitle.textContent = 'Rangkaian Paralel (R1 || R2) — Hukum Arus Kirchhoff (KCL)';
+                    el.oscTitle.innerHTML = 'Osiloskop: Perbandingan Arus Cabang I<sub>1</sub>, I<sub>2</sub> &amp; I<sub>total</sub>';
+                    el.oscSubtitle.textContent = 'Verifikasi Hukum Kirchhoff: I_total = I_1 + I_2';
+                } else {
+                    el.labelR1.textContent = 'Resistor R';
+                    el.wrapR2.classList.add('hidden');
+                    el.wrapL.classList.add('hidden');
+                    el.wrapC.classList.remove('hidden');
+                    el.schematicSubtitle.textContent = state.switchOn
+                        ? 'Rangkaian RC — Mode PENGISIAN Kapasitor (Saklar ON)'
+                        : 'Rangkaian RC — Mode PENGOSONGAN Kapasitor (Saklar OFF)';
+                    el.oscTitle.innerHTML = state.switchOn
+                        ? 'Osiloskop: Pengisian Kapasitor V<sub>C</sub>(t) &amp; I(t)'
+                        : 'Osiloskop: Pengosongan Kapasitor V<sub>C</sub>(t) &amp; I(t)';
+                    el.oscSubtitle.textContent = 'Simulasi numerik metode Runge-Kutta Orde 4 (RK4)';
+                }
+
+                // Tampilan Tombol Saklar
+                if (state.switchOn) {
+                    el.btnSwitch.className = 'px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition flex items-center gap-2 border-2 bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400';
+                    el.switchText.textContent = 'Saklar S: TERTUTUP (ON)';
+                } else {
+                    el.btnSwitch.className = 'px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition flex items-center gap-2 border-2 bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-500';
+                    el.switchText.textContent = 'Saklar S: TERBUKA (OFF)';
+                }
+
+                // Sync Label Nilai Slider
+                el.valVs.textContent = `${state.vs.toFixed(1)} V`;
+                el.valR1.textContent = `${state.r1} Ω`;
+                el.valR2.textContent = `${state.r2} Ω`;
+                el.valL.textContent = `${state.l_mH} mH`;
+                el.valC.textContent = `${state.c_uF} µF`;
+            }
+
+            // =========================================================
+            // PERHITUNGAN FISIKA & SIMULASI RK4
+            // =========================================================
+            function computeCircuit() {
+                const Vs = state.vs;
+                const R1 = state.r1;
+                const R2 = state.r2;
+                const L = state.l_mH * 1e-3; // H
+                const C = state.c_uF * 1e-6; // F
+                const on = state.switchOn;
+
+                if (state.topology === 'divider') {
+                    const Req = R1 + R2;
+                    const I = on ? Vs / Req : 0;
+                    const Vr1 = I * R1;
+                    const Vr2 = I * R2;
+                    const P = Vs * I;
+                    state.metrics = { Req, I, Vr1, Vr2, P, I_anim: I };
+                    el.statusBadge.textContent = on ? 'DC Aktif (KVL)' : 'Rangkaian Terbuka';
+                    el.statusBadge.className = on
+                        ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800'
+                        : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+                    el.formulaText.textContent = `Req = R1 + R2 = ${Req} Ω | I = Vs/Req | V_R1 + V_R2 = ${(Vr1 + Vr2).toFixed(2)} V`;
+                    renderMultimeter([
+                        { label: 'Arus Total (I)', val: fmtCurrent(I), color: 'text-orange-600' },
+                        { label: 'Hambatan Ekiv. (Req)', val: `${Req.toFixed(0)} Ω`, color: 'text-slate-800' },
+                        { label: 'Tegangan V_R1', val: `${Vr1.toFixed(2)} V`, color: 'text-blue-800' },
+                        { label: 'Tegangan V_R2', val: `${Vr2.toFixed(2)} V`, color: 'text-teal-700' },
+                        { label: 'Daya Total (P)', val: fmtPower(P), color: 'text-emerald-700' },
+                        { label: 'Sumber (Vs)', val: `${Vs.toFixed(1)} V`, color: 'text-red-700' }
+                    ]);
+                } else if (state.topology === 'parallel') {
+                    const Req = (R1 * R2) / (R1 + R2);
+                    const I1 = on ? Vs / R1 : 0;
+                    const I2 = on ? Vs / R2 : 0;
+                    const Itot = I1 + I2;
+                    const P = Vs * Itot;
+                    state.metrics = { Req, I1, I2, I: Itot, P, I_anim: Itot };
+                    el.statusBadge.textContent = on ? 'DC Aktif (KCL)' : 'Rangkaian Terbuka';
+                    el.statusBadge.className = on
+                        ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800'
+                        : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+                    el.formulaText.textContent = `1/Req = 1/R1 + 1/R2 => Req = ${Req.toFixed(2)} Ω | I_tot = I_1 + I_2`;
+                    renderMultimeter([
+                        { label: 'Arus Total (I)', val: fmtCurrent(Itot), color: 'text-orange-600' },
+                        { label: 'Hambatan Ekiv. (Req)', val: `${Req.toFixed(2)} Ω`, color: 'text-slate-800' },
+                        { label: 'Arus Cabang I₁', val: fmtCurrent(I1), color: 'text-blue-800' },
+                        { label: 'Arus Cabang I₂', val: fmtCurrent(I2), color: 'text-teal-700' },
+                        { label: 'Tegangan V_R1 = V_R2', val: on ? `${Vs.toFixed(2)} V` : '0.00 V', color: 'text-red-700' },
+                        { label: 'Daya Total (P)', val: fmtPower(P), color: 'text-emerald-700' }
+                    ]);
+                } else if (state.topology === 'rc') {
+                    const tau = R1 * C;
+                    const tEnd = Math.max(5 * tau, 0.01);
+                    const steps = 300;
+                    const dt = tEnd / steps;
+                    const tArr = [], vArr = [], iArr = [];
+
+                    // Pengisian: Vc(0)=0, Vs aktif | Pengosongan: Vc(0)=Vs, Vs=0
+                    let Vc = on ? 0 : Vs;
+                    const Vtarget = on ? Vs : 0;
+
+                    for (let k = 0; k <= steps; k++) {
+                        const t = k * dt;
+                        const I = (Vtarget - Vc) / R1;
+                        tArr.push(t);
+                        vArr.push(Vc);
+                        iArr.push(I * 1000); // mA
+
+                        // RK4 untuk dVc/dt = (Vtarget - Vc) / (R*C)
+                        const f = (v) => (Vtarget - v) / tau;
+                        const k1 = f(Vc);
+                        const k2 = f(Vc + 0.5 * dt * k1);
+                        const k3 = f(Vc + 0.5 * dt * k2);
+                        const k4 = f(Vc + dt * k3);
+                        Vc += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+                    }
+
+                    state.series = { t: tArr, v1: vArr, i_mA: iArr, tEnd };
+                    const I0 = on ? Vs / R1 : Vs / R1;
+                    const P0 = Vs * (Vs / R1);
+                    state.metrics = {
+                        tau, I: on ? Vs / R1 : 0, Vc_end: on ? Vs : 0, Vr: on ? Vs : 0, P: on ? P0 : 0,
+                        I_anim: on ? Vs / R1 : -Vs / R1 * 0.5
+                    };
+                    el.statusBadge.textContent = on ? 'Pengisian (Charging)' : 'Pengosongan';
+                    el.statusBadge.className = on
+                        ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800'
+                        : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                    el.formulaText.textContent = `τ = R·C = ${fmtTime(tau)} | Steady-state tercapai ≈ 5τ (${fmtTime(5 * tau)})`;
+
+                    renderMultimeter([
+                        { label: 'Konstanta Waktu (τ)', val: fmtTime(tau), color: 'text-emerald-700' },
+                        { label: 'Waktu 5τ (Penuh)', val: fmtTime(5 * tau), color: 'text-slate-800' },
+                        { label: 'Arus Awal (I₀)', val: fmtCurrent(on ? Vs / R1 : -Vs / R1), color: 'text-orange-600' },
+                        { label: 'Tegangan Akhir V_C', val: `${(on ? Vs : 0).toFixed(2)} V`, color: 'text-blue-800' },
+                        { label: 'Tegangan Awal V_R', val: `${(on ? Vs : -Vs).toFixed(2)} V`, color: 'text-teal-700' },
+                        { label: 'Daya Puncak (P₀)', val: fmtPower(P0), color: 'text-red-700' }
+                    ]);
+                } else {
+                    // Rangkaian Seri R-L-C (Respon Step DC)
+                    const alpha = R1 / (2 * L);
+                    const omega0 = 1 / Math.sqrt(L * C);
+                    const zeta = alpha / omega0;
+
+                    let damping = 'Critically Damped';
+                    let badgeClass = 'bg-emerald-100 text-emerald-800';
+                    if (zeta < 0.99) {
+                        damping = 'Underdamped';
+                        badgeClass = 'bg-orange-100 text-orange-800';
+                    } else if (zeta > 1.01) {
+                        damping = 'Overdamped';
+                        badgeClass = 'bg-blue-100 text-blue-800';
+                    }
+
+                    // Estimasi durasi grafik
+                    const tEnd = Math.min(Math.max(8 / Math.max(alpha, 5), 6 * Math.sqrt(L * C) * 2), 0.2);
+                    const steps = 400;
+                    const dt = tEnd / steps;
+                    const tArr = [], vArr = [], iArr = [];
+
+                    let Vc = 0, I = 0;
+                    let maxVc = 0, maxI = 0;
+                    const Vsrc = on ? Vs : 0;
+
+                    for (let k = 0; k <= steps; k++) {
+                        tArr.push(k * dt);
+                        vArr.push(Vc);
+                        iArr.push(I * 1000);
+                        if (Vc > maxVc) maxVc = Vc;
+                        if (Math.abs(I) > maxI) maxI = Math.abs(I);
+
+                        // Sistem ODE:
+                        // dVc/dt = I / C
+                        // dI/dt  = (Vsrc - R1*I - Vc) / L
+                        const f = (vc, cur) => [cur / C, (Vsrc - R1 * cur - vc) / L];
+                        const [k1v, k1i] = f(Vc, I);
+                        const [k2v, k2i] = f(Vc + 0.5 * dt * k1v, I + 0.5 * dt * k1i);
+                        const [k3v, k3i] = f(Vc + 0.5 * dt * k2v, I + 0.5 * dt * k2i);
+                        const [k4v, k4i] = f(Vc + dt * k3v, I + dt * k3i);
+
+                        Vc += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+                        I += (dt / 6) * (k1i + 2 * k2i + 2 * k3i + k4i);
+                    }
+
+                    state.series = { t: tArr, v1: vArr, i_mA: iArr, tEnd };
+                    const Vr_peak = maxI * R1;
+                    const f0 = omega0 / (2 * Math.PI);
+                    state.metrics = {
+                        zeta, alpha, omega0, f0, maxVc, maxI, Vr_peak,
+                        I: on ? maxI : 0, I_anim: on ? maxI : 0
+                    };
+
+                    el.statusBadge.textContent = on ? damping : 'Rangkaian Terbuka';
+                    el.statusBadge.className = on
+                        ? `text-[11px] font-bold px-2 py-0.5 rounded-full ${badgeClass}`
+                        : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+                    el.formulaText.textContent = `α = R/2L = ${alpha.toFixed(0)} s⁻¹ | ω₀ = 1/√(LC) = ${omega0.toFixed(0)} rad/s | ζ = ${zeta.toFixed(2)}`;
+
+                    renderMultimeter([
+                        { label: 'Jenis Redaman (ζ)', val: `${zeta.toFixed(2)}`, color: 'text-orange-600' },
+                        { label: 'Frekuensi Resonansi', val: `${f0.toFixed(1)} Hz`, color: 'text-slate-800' },
+                        { label: 'Arus Puncak (I_max)', val: fmtCurrent(on ? maxI : 0), color: 'text-orange-600' },
+                        { label: 'Teg. Puncak V_C', val: `${(on ? maxVc : 0).toFixed(2)} V`, color: 'text-emerald-700' },
+                        { label: 'Teg. Puncak V_R', val: `${(on ? Vr_peak : 0).toFixed(2)} V`, color: 'text-blue-800' },
+                        { label: 'Daya Puncak (P)', val: fmtPower(on ? Vs * maxI : 0), color: 'text-red-700' }
+                    ]);
+                }
+            }
+
+            function renderMultimeter(items) {
+                el.multimeterGrid.innerHTML = items.map(item => `
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                        <p class="text-[11px] font-medium text-slate-500 truncate">${item.label}</p>
+                        <p class="mt-0.5 font-mono text-sm sm:text-base font-bold ${item.color}">${item.val}</p>
+                    </div>
+                `).join('');
+            }
+
+            // =========================================================
+            // MENGGAMBAR SKEMATIK SVG & ANIMASI ARUS
+            // =========================================================
+            function resistorSvg(x, y, label, valText, color = '#1e3a8a') {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <rect x="-32" y="-12" width="64" height="24" fill="#f8fafc" stroke="none"/>
+                        <polyline points="-32,0 -24,-10 -14,10 -4,-10 6,10 16,-10 24,10 32,0"
+                            fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+                        <text x="0" y="-19" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="${color}">${label}</text>
+                        <text x="0" y="25" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#334155">${valText}</text>
+                    </g>
+                `;
+            }
+
+            function resistorVerticalSvg(x, y, label, valText, color = '#1e3a8a') {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <rect x="-12" y="-32" width="24" height="64" fill="#f8fafc" stroke="none"/>
+                        <polyline points="0,-32 -10,-24 10,-14 -10,-4 10,6 -10,16 10,24 0,32"
+                            fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+                        <text x="20" y="-4" text-anchor="start" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="${color}">${label}</text>
+                        <text x="20" y="12" text-anchor="start" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#334155">${valText}</text>
+                    </g>
+                `;
+            }
+
+            function inductorSvg(x, y, label, valText) {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <rect x="-36" y="-16" width="72" height="22" fill="#f8fafc" stroke="none"/>
+                        <path d="M -36 0 Q -27 -18 -18 0 Q -9 -18 0 0 Q 9 -18 18 0 Q 27 -18 36 0"
+                            fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+                        <text x="0" y="-21" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#ea580c">${label}</text>
+                        <text x="0" y="21" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#334155">${valText}</text>
+                    </g>
+                `;
+            }
+
+            function capacitorVerticalSvg(x, y, label, valText) {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <rect x="-20" y="-10" width="40" height="20" fill="#f8fafc" stroke="none"/>
+                        <line x1="-22" y1="-7" x2="22" y2="-7" stroke="#16a34a" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="-22" y1="7" x2="22" y2="7" stroke="#16a34a" stroke-width="4" stroke-linecap="round"/>
+                        <text x="-32" y="-2" text-anchor="end" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#16a34a">${label}</text>
+                        <text x="-32" y="13" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#334155">${valText}</text>
+                    </g>
+                `;
+            }
+
+            function sourceSvg(x, y, vsText) {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <circle cx="0" cy="0" r="24" fill="#ffffff" stroke="#dc2626" stroke-width="3"/>
+                        <text x="0" y="-6" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#dc2626">+</text>
+                        <text x="0" y="15" text-anchor="middle" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#64748b">−</text>
+                        <text x="-36" y="-2" text-anchor="end" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#dc2626">Vs</text>
+                        <text x="-36" y="13" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#0f172a">${vsText}</text>
+                    </g>
+                `;
+            }
+
+            function switchSvg(x, y, isOn) {
+                return `
+                    <g transform="translate(${x},${y})">
+                        <rect x="-24" y="-22" width="48" height="28" fill="#f8fafc" stroke="none"/>
+                        <circle cx="-20" cy="0" r="4" fill="#0f172a"/>
+                        <circle cx="20" cy="0" r="4" fill="#0f172a"/>
+                        ${isOn
+                            ? `<line x1="-20" y1="0" x2="20" y2="0" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round"/>`
+                            : `<line x1="-20" y1="0" x2="14" y2="-20" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>`
+                        }
+                        <text x="0" y="22" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="${isOn ? '#15803d' : '#dc2626'}">S (${isOn ? 'ON' : 'OFF'})</text>
+                    </g>
+                `;
+            }
+
+            function renderSchematic() {
+                const top = state.topology;
+                const on = state.switchOn;
+                const m = state.metrics;
+                const offset = state.animOffset;
+                const dashColor = on ? '#f97316' : 'transparent';
+
+                let svg = '';
+                // Path utama loop luar
+                const outerPath = 'M 110 245 L 110 65 L 610 65 L 610 245 Z';
+
+                // Kabel dasar
+                svg += `<path d="${outerPath}" fill="none" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>`;
+
+                // Animasi aliran arus (titik-titik oranye bergerak)
+                if (on || (top === 'rc' && !on)) {
+                    svg += `<path id="flowPath" d="${outerPath}" fill="none" stroke="${top === 'rc' && !on ? '#16a34a' : '#f97316'}" stroke-width="3" stroke-dasharray="5 22" stroke-dashoffset="${-offset}" stroke-linecap="round" opacity="0.9"/>`;
+                }
+
+                // Sumber & Saklar (selalu di kiri dan kiri-atas)
+                svg += sourceSvg(110, 155, `${state.vs.toFixed(1)}V`);
+                svg += switchSvg(200, 65, on);
+
+                if (top === 'rlc') {
+                    svg += resistorSvg(340, 65, 'R', `${state.r1} Ω`, '#1e3a8a');
+                    svg += inductorSvg(490, 65, 'L', `${state.l_mH} mH`);
+                    svg += capacitorVerticalSvg(610, 155, 'C', `${state.c_uF} µF`);
+                    svg += `<text x="360" y="275" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1e293b">
+                        I_max = ${fmtCurrent(on ? m.maxI : 0)}   |   V_C(max) = ${(on ? m.maxVc : 0).toFixed(2)} V   |   ζ = ${m.zeta.toFixed(2)}
+                    </text>`;
+                } else if (top === 'rc') {
+                    svg += resistorSvg(380, 65, 'R', `${state.r1} Ω`, '#1e3a8a');
+                    svg += capacitorVerticalSvg(610, 155, 'C', `${state.c_uF} µF`);
+                    svg += `<text x="360" y="275" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1e293b">
+                        τ = R·C = ${fmtTime(m.tau)}   |   Mode: ${on ? 'PENGISIAN' : 'PENGOSONGAN'}
+                    </text>`;
+                } else if (top === 'divider') {
+                    svg += resistorSvg(410, 65, 'R₁', `${state.r1} Ω (${m.Vr1.toFixed(2)}V)`, '#1e3a8a');
+                    svg += resistorVerticalSvg(610, 155, 'R₂', `${state.r2} Ω (${m.Vr2.toFixed(2)}V)`, '#0f766e');
+                    svg += `<text x="360" y="275" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1e293b">
+                        I_total = ${fmtCurrent(m.I)}   |   V_R1 = ${m.Vr1.toFixed(2)} V   |   V_R2 = ${m.Vr2.toFixed(2)} V
+                    </text>`;
+                } else {
+                    // Paralel R1 || R2: Tambahkan cabang tengah di x=390
+                    svg += `<line x1="390" y1="65" x2="390" y2="245" stroke="#334155" stroke-width="3.5"/>`;
+                    if (on) {
+                        svg += `<line x1="390" y1="65" x2="390" y2="245" stroke="#f97316" stroke-width="3" stroke-dasharray="5 22" stroke-dashoffset="${-offset}" stroke-linecap="round"/>`;
+                    }
+                    svg += resistorVerticalSvg(390, 155, 'R₁', `${state.r1} Ω (${fmtCurrent(m.I1)})`, '#1e3a8a');
+                    svg += resistorVerticalSvg(610, 155, 'R₂', `${state.r2} Ω (${fmtCurrent(m.I2)})`, '#0f766e');
+                    // Titik node
+                    svg += `<circle cx="390" cy="65" r="4.5" fill="#0f172a"/>`;
+                    svg += `<circle cx="390" cy="245" r="4.5" fill="#0f172a"/>`;
+                    svg += `<text x="360" y="275" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1e293b">
+                        I_total = ${fmtCurrent(m.I)}   |   I₁ = ${fmtCurrent(m.I1)}   |   I₂ = ${fmtCurrent(m.I2)}
+                    </text>`;
+                }
+
+                el.circuitSvg.innerHTML = svg;
+            }
+
+            // =========================================================
+            // MENGGAMBAR GRAFIK OSILOSKOP (HTML5 CANVAS)
+            // =========================================================
+            function drawOscilloscope() {
+                const canvas = el.oscCanvas;
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+                canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const w = rect.width;
+                const h = rect.height;
+                const theme = THEMES[state.theme] || THEMES.dark;
+
+                ctx.fillStyle = theme.bg;
+                ctx.fillRect(0, 0, w, h);
+
+                const pad = { top: 22, right: 54, bottom: 40, left: 54 };
+                const plotW = w - pad.left - pad.right;
+                const plotH = h - pad.top - pad.bottom;
+
+                const top = state.topology;
+
+                if (top === 'divider' || top === 'parallel') {
+                    // Diagram Batang DC untuk Pembagi Tegangan / Paralel
+                    el.leg1Color.style.backgroundColor = theme.bar1;
+                    el.leg2Color.style.backgroundColor = theme.bar2;
+                    el.leg3Color.style.borderColor = theme.c3;
+
+                    const m = state.metrics;
+                    let bars = [];
+                    let maxVal = 1;
+                    let unit = 'V';
+
+                    if (top === 'divider') {
+                        el.leg1Text.innerHTML = 'V<sub>R1</sub> [V]';
+                        el.leg2Text.innerHTML = 'V<sub>R2</sub> [V]';
+                        el.leg3Text.innerHTML = 'V<sub>s</sub> [V]';
+                        bars = [
+                            { label: 'Sumber Vs', val: state.vs, color: theme.c3 },
+                            { label: 'V_R1', val: m.Vr1, color: theme.bar1 },
+                            { label: 'V_R2', val: m.Vr2, color: theme.bar2 }
+                        ];
+                        maxVal = Math.max(state.vs * 1.2, 5);
+                        unit = 'V';
+                    } else {
+                        el.leg1Text.innerHTML = 'Arus I<sub>1</sub> [mA]';
+                        el.leg2Text.innerHTML = 'Arus I<sub>2</sub> [mA]';
+                        el.leg3Text.innerHTML = 'I<sub>total</sub> [mA]';
+                        bars = [
+                            { label: 'I_total', val: m.I * 1000, color: theme.c3 },
+                            { label: 'I_1 (R1)', val: m.I1 * 1000, color: theme.bar1 },
+                            { label: 'I_2 (R2)', val: m.I2 * 1000, color: theme.bar2 }
+                        ];
+                        maxVal = Math.max(m.I * 1000 * 1.25, 20);
+                        unit = 'mA';
+                    }
+
+                    // Grid horizontal
+                    ctx.font = '11px JetBrains Mono, monospace';
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    for (let i = 0; i <= 4; i++) {
+                        const val = (i / 4) * maxVal;
+                        const py = pad.top + plotH - (i / 4) * plotH;
+                        ctx.strokeStyle = theme.grid;
+                        ctx.beginPath();
+                        ctx.moveTo(pad.left, py);
+                        ctx.lineTo(w - pad.right, py);
+                        ctx.stroke();
+                        ctx.fillStyle = theme.text;
+                        ctx.fillText(val.toFixed(unit === 'V' ? 1 : 0), pad.left - 8, py);
+                    }
+
+                    // Batang
+                    const barW = Math.min(90, plotW / 5);
+                    bars.forEach((b, idx) => {
+                        const cx = pad.left + ((idx + 0.5) / bars.length) * plotW;
+                        const bh = (b.val / maxVal) * plotH;
+                        const bx = cx - barW / 2;
+                        const by = pad.top + plotH - bh;
+                        ctx.fillStyle = b.color;
+                        ctx.beginPath();
+                        ctx.roundRect(bx, by, barW, Math.max(2, bh), [6, 6, 0, 0]);
+                        ctx.fill();
+
+                        ctx.fillStyle = theme.text;
+                        ctx.font = 'bold 12px JetBrains Mono, monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText(`${b.val.toFixed(unit === 'V' ? 2 : 1)} ${unit}`, cx, Math.max(pad.top + 10, by - 12));
+
+                        ctx.font = '12px Inter, sans-serif';
+                        ctx.fillText(b.label, cx, h - pad.bottom + 18);
+                    });
+
+                    ctx.strokeStyle = theme.axis;
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+                    return;
+                }
+
+                // Grafik Transien RC / RLC
+                el.leg1Color.style.backgroundColor = theme.c1;
+                el.leg2Color.style.backgroundColor = theme.c2;
+                el.leg3Color.style.borderColor = theme.c3;
+                el.leg1Text.innerHTML = 'Tegangan V<sub>C</sub>(t) [V]';
+                el.leg2Text.innerHTML = 'Arus I(t) [mA]';
+                el.leg3Text.innerHTML = 'Sumber V<sub>s</sub> [V]';
+
+                const { t, v1, i_mA, tEnd } = state.series;
+                let vMax = Math.max(state.vs * 1.4, ...v1, 2);
+                let vMin = Math.min(0, ...v1);
+                let iMax = Math.max(...i_mA, 10);
+                let iMin = Math.min(...i_mA, -10);
+                const iSpan = Math.max(10, iMax - iMin);
+                iMax += iSpan * 0.1;
+                iMin -= iSpan * 0.1;
+
+                const mapX = (tv) => pad.left + (tv / tEnd) * plotW;
+                const mapV = (vv) => pad.top + ((vMax - vv) / (vMax - vMin)) * plotH;
+                const mapI = (iv) => pad.top + ((iMax - iv) / (iMax - iMin)) * plotH;
+
+                // Grid & Sumbu
+                ctx.font = '11px JetBrains Mono, monospace';
+                for (let g = 0; g <= 4; g++) {
+                    const py = pad.top + (g / 4) * plotH;
+                    ctx.strokeStyle = theme.grid;
+                    ctx.beginPath();
+                    ctx.moveTo(pad.left, py);
+                    ctx.lineTo(w - pad.right, py);
+                    ctx.stroke();
+
+                    // Label kiri (Tegangan V)
+                    const vTick = vMax - (g / 4) * (vMax - vMin);
+                    ctx.fillStyle = theme.c1;
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(vTick.toFixed(1) + 'V', pad.left - 8, py);
+
+                    // Label kanan (Arus mA)
+                    const iTick = iMax - (g / 4) * (iMax - iMin);
+                    ctx.fillStyle = theme.c2;
+                    ctx.textAlign = 'left';
+                    ctx.fillText(iTick.toFixed(0), w - pad.right + 6, py);
+                }
+
+                // Grid vertikal (Waktu)
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                for (let g = 0; g <= 5; g++) {
+                    const tv = (g / 5) * tEnd;
+                    const px = mapX(tv);
+                    ctx.strokeStyle = theme.grid;
+                    ctx.beginPath();
+                    ctx.moveTo(px, pad.top);
+                    ctx.lineTo(px, h - pad.bottom);
+                    ctx.stroke();
+                    ctx.fillStyle = theme.text;
+                    ctx.fillText(fmtTime(tv), px, h - pad.bottom + 8);
+                }
+
+                ctx.strokeStyle = theme.axis;
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+                // Garis Referensi Vs
+                ctx.save();
+                ctx.strokeStyle = theme.c3;
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                ctx.moveTo(pad.left, mapV(state.switchOn ? state.vs : 0));
+                ctx.lineTo(w - pad.right, mapV(state.switchOn ? state.vs : 0));
+                ctx.stroke();
+                ctx.restore();
+
+                // Kurva Arus I(t)
+                ctx.strokeStyle = theme.c2;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let k = 0; k < t.length; k++) {
+                    const px = mapX(t[k]);
+                    const py = mapI(i_mA[k]);
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                // Kurva Tegangan Vc(t)
+                ctx.strokeStyle = theme.c1;
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                for (let k = 0; k < t.length; k++) {
+                    const px = mapX(t[k]);
+                    const py = mapV(v1[k]);
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            }
+
+            // =========================================================
+            // LOOP ANIMASI ALIRAN ARUS
+            // =========================================================
+            let lastTs = 0;
+            function animate(ts) {
+                if (!lastTs) lastTs = ts;
+                const dt = Math.min((ts - lastTs) / 1000, 0.05);
+                lastTs = ts;
+
+                const mag = Math.abs(state.metrics.I_anim || 0);
+                // Kecepatan animasi berbanding lurus dengan besar arus (dibatasi agar nyaman dilihat)
+                const speed = Math.min(260, Math.max(18, mag * 650));
+                if (state.switchOn || (state.topology === 'rc' && !state.switchOn)) {
+                    const dir = (state.topology === 'rc' && !state.switchOn) ? -1 : 1;
+                    state.animOffset = (state.animOffset + dir * speed * dt) % 27;
+                    renderSchematic();
+                }
+
+                requestAnimationFrame(animate);
+            }
+
+            // =========================================================
+            // EVENT LISTENER
+            // =========================================================
+            function refreshAll() {
+                updateControlVisibility();
+                computeCircuit();
+                renderSchematic();
+                drawOscilloscope();
+            }
+
+            el.topologySelect.addEventListener('change', (e) => {
+                state.topology = e.target.value;
+                refreshAll();
+            });
+
+            el.themeSelect.addEventListener('change', (e) => {
+                state.theme = e.target.value;
+                drawOscilloscope();
+            });
+
+            el.btnSwitch.addEventListener('click', () => {
+                state.switchOn = !state.switchOn;
+                refreshAll();
+            });
+
+            el.sliderVs.addEventListener('input', (e) => { state.vs = parseFloat(e.target.value); refreshAll(); });
+            el.sliderR1.addEventListener('input', (e) => { state.r1 = parseFloat(e.target.value); refreshAll(); });
+            el.sliderR2.addEventListener('input', (e) => { state.r2 = parseFloat(e.target.value); refreshAll(); });
+            el.sliderL.addEventListener('input', (e) => { state.l_mH = parseFloat(e.target.value); refreshAll(); });
+            el.sliderC.addEventListener('input', (e) => { state.c_uF = parseFloat(e.target.value); refreshAll(); });
+
+            el.btnReset.addEventListener('click', () => {
+                state.topology = DEFAULTS.topology;
+                state.vs = DEFAULTS.vs;
+                state.r1 = DEFAULTS.r1;
+                state.r2 = DEFAULTS.r2;
+                state.l_mH = DEFAULTS.l_mH;
+                state.c_uF = DEFAULTS.c_uF;
+                state.switchOn = DEFAULTS.switchOn;
+                state.theme = DEFAULTS.theme;
+
+                el.topologySelect.value = state.topology;
+                el.themeSelect.value = state.theme;
+                el.sliderVs.value = state.vs;
+                el.sliderR1.value = state.r1;
+                el.sliderR2.value = state.r2;
+                el.sliderL.value = state.l_mH;
+                el.sliderC.value = state.c_uF;
+                refreshAll();
+            });
+
+            window.addEventListener('resize', drawOscilloscope);
+
+            window.addEventListener('load', () => {
+                refreshAll();
+                requestAnimationFrame(animate);
+            });
+        })();
+    </script>
+</body>
+</html>
